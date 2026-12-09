@@ -1,6 +1,6 @@
-# agy-auto-compact
+# Auto-Compact Idle Sessions (`agy-auto-compact`)
 
-Automatically compact idle Antigravity conversations while their prompt cache is still warm. When you come back to a thread later, active context is already trimmed down to ~25k tokens with a short "where we left off" summary waiting at the bottom.
+An Antigravity (`agy`) plugin and sidecar that automatically compacts idle conversations while their prompt cache is still warm. When you come back to a thread later, active context is already trimmed down to ~25k tokens with a short "where we left off" summary waiting at the bottom.
 
 - **Zero dependencies:** pure Python 3.12+ standard library (no virtualenv or `pip install`).
 - **Installs as an Antigravity plugin:** bundles both the background sidecar and a companion skill.

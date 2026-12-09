@@ -1,6 +1,6 @@
 [project]
 name = "agy-auto-compact"
-version = "0.2.0"
+version = "0.2.1"
 description = "Zero-dependency Antigravity plugin and sidecar that auto-compacts idle conversations before KV cache eviction"
 readme = "README.md"
 license = { text = "MIT" }
