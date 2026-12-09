@@ -1,15 +1,25 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "agy-auto-compact",
   "displayName": "Auto-Compact Idle Sessions",
   "version": "0.2.0",
+  "description": "Automatically compact idle conversations before prompt-cache eviction, leaving a concise handoff summary with checkpoint verification.",
   "logo": "assets/logo.svg",
+  "license": "MIT",
+  "keywords": [
+    "auto-compact",
+    "compaction",
+    "prompt-cache",
+    "kv-cache",
+    "context",
+    "sidecar"
+  ],
   "author": {
     "name": "Clemente Cuevas",
     "url": "https://github.com/cuevasclemente"
   },
   "homepage": "https://github.com/cuevasclemente/agy-auto-compact",
   "repository": "https://github.com/cuevasclemente/agy-auto-compact",
-  "description": "Zero-dependency Antigravity sidecar that auto-compacts idle conversations before prompt-cache eviction, leaving a concise handoff summary with checkpoint verification and a fail-closed circuit breaker.",
   "suggestedPrompts": [
     "Show my agy-auto-compact cache-decay stats and recommended idle threshold",
     "Run a dry-run agy-auto-compact check on my current idle conversations",

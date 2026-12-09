@@ -9,23 +9,23 @@ This plugin ships a zero-dependency Python sidecar (`sidecars/auto-compact/sidec
 
 ## Common Operations
 
-Resolve the launcher relative to this plugin (`bin/agy-auto-compact` alongside this skill's plugin root, or `agy-auto-compact` if installed on `PATH`):
+Resolve the launcher relative to this plugin (`scripts/agy-auto-compact` alongside this skill's plugin root, or `agy-auto-compact` if installed on `PATH`):
 
 1. **Inspect empirical cache-decay stats & recent compactions (metadata-only, never prints transcript text):**
    ```bash
-   python3 "${PLUGIN_ROOT}/bin/agy-auto-compact" stats
+   python3 "${PLUGIN_ROOT}/scripts/agy-auto-compact" stats
    ```
 2. **Run a dry-run eligibility check:**
    ```bash
-   python3 "${PLUGIN_ROOT}/bin/agy-auto-compact" once --dry-run
+   python3 "${PLUGIN_ROOT}/scripts/agy-auto-compact" once --dry-run
    ```
 3. **Test a single canary conversation:**
    ```bash
-   python3 "${PLUGIN_ROOT}/bin/agy-auto-compact" once --only-conversation-id "<conversation-id>"
+   python3 "${PLUGIN_ROOT}/scripts/agy-auto-compact" once --only-conversation-id "<conversation-id>"
    ```
 4. **Reset a tripped circuit breaker** (after inspecting `stats` / `cache_stats.jsonl` to confirm why compaction did not produce a `CHECKPOINT` step):
    ```bash
-   python3 "${PLUGIN_ROOT}/bin/agy-auto-compact" reset-breaker
+   python3 "${PLUGIN_ROOT}/scripts/agy-auto-compact" reset-breaker
    ```
 
 ## Key Environment Settings

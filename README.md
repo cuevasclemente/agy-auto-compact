@@ -43,12 +43,11 @@ Other agent harnesses have adopted similar idle-compaction patterns to keep long
 ### Install as an Antigravity plugin
 
 ```bash
+# Install directly from GitHub
+agy plugin install https://github.com/cuevasclemente/agy-auto-compact
+
 # Optional: validate directly against GitHub first
 agy plugin validate --strict https://github.com/cuevasclemente/agy-auto-compact
-
-# Clone and install locally
-git clone https://github.com/cuevasclemente/agy-auto-compact.git
-agy plugin install ./agy-auto-compact
 ```
 
 That registers both the background sidecar (`sidecars/auto-compact/sidecar.json`) and a companion skill (`skills/auto-compact/SKILL.md`) for inspecting stats, running dry-runs, or resetting the circuit breaker from inside Antigravity.
@@ -58,7 +57,7 @@ That registers both the background sidecar (`sidecars/auto-compact/sidecar.json`
 Prompt-cache TTLs vary by model family and load. Before tweaking thresholds, scan your local transcripts to see where your own cache hit rate drops off:
 
 ```bash
-python3 bin/agy-auto-compact stats
+python3 scripts/agy-auto-compact stats
 ```
 
 `stats` reads only timestamps, step types, model names, and token counts from `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl` (it never prints or retains message text) and prints your observed hit rate (`cache_read_tokens / (input_tokens + cache_read_tokens)`) by inter-call gap:
@@ -103,7 +102,7 @@ If you prefer a standalone sidecar instead of installing the plugin, create `~/.
 ```json
 {
   "command": "python3",
-  "args": ["/path/to/agy-auto-compact/bin/agy-auto-compact", "run"],
+  "args": ["/path/to/agy-auto-compact/scripts/agy-auto-compact", "run"],
   "env": {
     "AUTO_COMPACT_IDLE_MINUTES": "25",
     "AUTO_COMPACT_MAX_AGE_HOURS": "2",
@@ -119,16 +118,16 @@ If you prefer a standalone sidecar instead of installing the plugin, create `~/.
 
 ```bash
 # Empirical cache-decay report, compaction telemetry, and circuit-breaker status
-python3 bin/agy-auto-compact stats
+python3 scripts/agy-auto-compact stats
 
 # Single dry-run pass (requires ANTIGRAVITY_LS_ADDRESS and ANTIGRAVITY_CSRF_TOKEN)
-python3 bin/agy-auto-compact once --dry-run
+python3 scripts/agy-auto-compact once --dry-run
 
 # Live canary test on a single conversation ID
-python3 bin/agy-auto-compact once --only-conversation-id <conversation-id>
+python3 scripts/agy-auto-compact once --only-conversation-id <conversation-id>
 
 # Reset a tripped circuit breaker after inspecting the cause
-python3 bin/agy-auto-compact reset-breaker
+python3 scripts/agy-auto-compact reset-breaker
 ```
 
 ## Configuration

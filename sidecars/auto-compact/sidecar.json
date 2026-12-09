@@ -1,7 +1,7 @@
 {
   "command": "python3",
   "args": [
-    "${PLUGIN_ROOT}/bin/agy-auto-compact",
+    "${PLUGIN_ROOT}/scripts/agy-auto-compact",
     "run"
   ],
   "env": {
