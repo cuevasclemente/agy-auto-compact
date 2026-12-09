@@ -1,0 +1,16 @@
+{
+  "command": "python3",
+  "args": [
+    "${PLUGIN_ROOT}/bin/agy-auto-compact",
+    "run"
+  ],
+  "env": {
+    "AUTO_COMPACT_STATE_DIR": "${PLUGIN_DATA}",
+    "AUTO_COMPACT_IDLE_MINUTES": "25",
+    "AUTO_COMPACT_MAX_AGE_HOURS": "2",
+    "AUTO_COMPACT_MODEL_IDLE_MINUTES": "gemini-4-hydrogen:10,gemini-4-neon:15"
+  },
+  "restart_policy": "always",
+  "display_name": "Auto-Compact Idle Sessions",
+  "description": "Polls top-level idle Antigravity conversations (>=40k tokens) and triggers /compact before KV prompt-cache eviction, with post-trigger CHECKPOINT verification and a fail-closed circuit breaker."
+}

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Auto-Compact Idle Sessions">
+  <rect x="12" y="12" width="104" height="104" rx="24" fill="#1E293B" stroke="#38BDF8" stroke-width="5"/>
+  <!-- Top & bottom compression arrows -->
+  <path d="M64 26v20m0 0-10-10m10 10 10-10" fill="none" stroke="#38BDF8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M64 102V82m0 0-10 10m10-10 10 10" fill="none" stroke="#38BDF8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Compacted context bar -->
+  <rect x="30" y="55" width="68" height="18" rx="9" fill="#38BDF8"/>
+  <circle cx="46" cy="64" r="3.5" fill="#0F172A"/>
+  <circle cx="64" cy="64" r="3.5" fill="#0F172A"/>
+  <circle cx="82" cy="64" r="3.5" fill="#0F172A"/>
+</svg>

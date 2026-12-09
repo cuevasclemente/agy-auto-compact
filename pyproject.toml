@@ -1,0 +1,30 @@
+[project]
+name = "agy-auto-compact"
+version = "0.2.0"
+description = "Zero-dependency Antigravity plugin and sidecar that auto-compacts idle conversations before KV cache eviction"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/cuevasclemente/agy-auto-compact"
+Repository = "https://github.com/cuevasclemente/agy-auto-compact"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+agy-auto-compact = "agy_auto_compact.cli:main"
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
