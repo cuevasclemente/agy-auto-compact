@@ -1,74 +1,33 @@
 # agy-auto-compact
 
-`agy-auto-compact` is a zero-dependency Antigravity plugin and sidecar that compacts idle conversations while their prompt cache is still warm.
+Automatically compact idle Antigravity conversations while their prompt cache is still warm. When you come back to a thread hours or days later, active context is already trimmed down to ~25k tokens with a short "where we left off" summary waiting at the bottom.
 
-## The problem with idle Antigravity conversations
+- **Zero dependencies:** pure Python 3.12+ standard library (no virtualenv or `pip install`).
+- **Installs as an Antigravity plugin:** bundles both the background sidecar and a companion skill.
+- **Measures your own cache curve:** includes a metadata-only `stats` command to calibrate idle timing from your local transcripts.
+- **Fail-closed safety:** skips scheduled sidecars, subagents, and already-cold threads, verifies every `CHECKPOINT`, and halts via a circuit breaker if anything stops working.
 
-During an active Antigravity session, conversation history grows quickly as tool outputs, file reads, and follow-up turns accumulate to 100k–400k tokens. While you are actively sending messages, the model provider keeps a temporary prompt cache (KV cache) for that conversation prefix. Each new turn reads most of the existing history from that warm cache instead of reprocessing it from scratch.
+---
 
-When you stop messaging in a conversation for roughly 10 to 45 minutes (the exact window depends on the model and current server load), the provider evicts that prompt cache. Returning to the same conversation hours or days later creates two kinds of friction:
+## Why build this?
 
-- **Cold context re-prefill:** Your next message pays full uncached input processing on the entire 100k–400k token history.
-- **Lost working state:** You often have to scroll through old tool calls and turns to reconstruct what finished, what remained open, and what the next step was.
+An active Antigravity session easily grows to 150k–350k tokens once file reads and tool outputs pile up. While you are actively messaging, the model provider keeps a temporary prompt cache (KV cache) warm so follow-up turns read almost all of that prefix at a steep discount.
 
-Antigravity's built-in `/compact` command solves both issues. Running `/compact` while the cache is still warm lets the compaction step read the existing context from cache, shrinks active context down to roughly 20k–30k tokens, and leaves a short summary at the bottom of the thread. In day-to-day work, people rarely remember to run `/compact` every time they pause a task or switch to another window.
+Step away for a meeting, switch tabs, or close your laptop, and that cache typically expires within 10–45 minutes depending on the model and server load. Reopening the conversation later means:
 
-## How it works
+- paying full uncached prefill on the entire 150k–350k token history on your first turn back, and
+- scrolling through old tool calls to remember what finished and what was still open.
 
-`agy-auto-compact` runs as a lightweight background sidecar using only Python's standard library (Python 3.12+). On each poll cycle (every 60 seconds by default), it queries your local Antigravity language server for top-level, non-archived conversations that are currently idle and checks their local `transcript.jsonl` metadata.
+Antigravity's built-in `/compact` solves both when you run it before the cache expires: compaction reads the history warm, brings active context down to roughly 20k–30k tokens, and leaves a crisp handoff summary. Most people never remember to run `/compact` before leaving a tab idle, so `agy-auto-compact` watches for idle threads and runs it right before the cache goes cold.
 
-When a conversation passes all eligibility checks, the sidecar triggers Antigravity's `/compact` command with instructions to write a 5–8 bullet handoff summary covering the current goal, completed work and key paths, open decisions or blockers, and the next step. It omits any model override so compaction runs on the conversation's active model and hits the warm prompt cache.
+---
 
-After sending `/compact`, the daemon polls `GetConversation` (up to 180 seconds) until the turn returns to `RUN_STATE_IDLE`, then re-scans `transcript.jsonl` to confirm that a real `CHECKPOINT` step appeared and records the compaction's cache hit rate and token reduction in `cache_stats.jsonl`.
+## Quick start
 
-## Safeguards and routine-session filtering
-
-Automatic background triggers need strict boundaries so they stay out of the way of active work and automated jobs. `agy-auto-compact` enforces five guards on every cycle:
-
-- **Warm-window age cap:** By default, the daemon only considers conversations idle between `AUTO_COMPACT_IDLE_MINUTES` (25 minutes) and `AUTO_COMPACT_MAX_AGE_HOURS` (2 hours). Compacting a conversation whose cache has already expired spends fresh uncached tokens on a session you may never reopen, so enabling or restarting the sidecar leaves older cold sessions alone.
-- **Minimum context threshold:** Conversations below `AUTO_COMPACT_MIN_TOKENS` (40,000 active context tokens) are skipped because compacting small threads saves little.
-- **No double-compaction:** Once a `CHECKPOINT` step exists at or after the latest `USER_INPUT` step, the conversation is skipped until you send a new message.
-- **Automatic exclusion of scheduled sidecars and subagents:** Subagents, archived threads, and conversations tagged `scheduled`, `automation`, `sidecar`, `cron`, `routine`, or `no-auto-compact` are skipped automatically. Because Antigravity does not tag scheduled sidecar conversations in `ListConversations`, the daemon also scans your installed sidecar manifests (`~/.gemini/config/sidecars/*/sidecar.json` and plugin sidecars) and skips any conversation whose opening prompt matches a scheduled sidecar. You can add extra prompt substrings via `AUTO_COMPACT_SKIP_MARKERS` or `AUTO_COMPACT_SKIP_MARKERS_FILE`.
-- **Fail-closed circuit breaker:** If a triggered compaction finishes without producing a new `CHECKPOINT` step and without reducing active context tokens, the daemon writes `circuit_breaker_tripped: true` to `state.json` and halts all further triggers until you inspect the logs and run `reset-breaker`.
-
-## Measuring your own cache window
-
-Prompt-cache eviction windows vary by model family and server load. In local testing across Gemini 4 models, faster-evicting models (such as `gemini-4-hydrogen-*`) dropped out of cache sooner than `gemini-4-neon-*` and `gemini-4-carbon-*`.
-
-Before tuning your thresholds, run the built-in metadata scanner:
+### Install as an Antigravity plugin
 
 ```bash
-python3 bin/agy-auto-compact stats
-```
-
-The `stats` command reads only timestamps, model names, step types, and token counts from your local `transcript.jsonl` files. It never prints or retains conversation text. It outputs your observed cache hit rate (`cache_read_tokens / (input_tokens + cache_read_tokens)`) bucketed by inter-call gap, a recommended baseline idle threshold, and any recorded compaction telemetry from `cache_stats.jsonl`.
-
-You can pair a baseline `AUTO_COMPACT_IDLE_MINUTES` with per-model overrides using `AUTO_COMPACT_MODEL_IDLE_MINUTES` (longest prefix wins), for example:
-
-```text
-AUTO_COMPACT_MODEL_IDLE_MINUTES="gemini-4-hydrogen:10,gemini-4-neon:15"
-```
-
-## Local RPC dependency and compatibility
-
-Antigravity's `agentapi send-message --as-user "<id>" "/compact ..."` currently passes `/compact` as literal user text rather than invoking the system slash command. To trigger an actual `CHECKPOINT` compaction, `agy-auto-compact` calls the local language server's internal Connect/HTTP JSON endpoint:
-
-```text
-POST http://$ANTIGRAVITY_LS_ADDRESS/exa.language_server_pb.LanguageServerService/SendUserCascadeMessage
-```
-
-with a structured `SlashCommandScopeItem` (`{"name": "compact", "type": "SLASH_COMMAND_TYPE_SYSTEM"}`), authenticated strictly using the `$ANTIGRAVITY_CSRF_TOKEN` that Antigravity injects into the sidecar environment.
-
-Everything stays local to the Antigravity sidecar runtime (no OAuth credential extraction and no external proxying). Because `exa.language_server_pb` is an internal language-server RPC, a future Antigravity release could change its schema. If an update ever breaks compaction dispatch, the circuit breaker trips on the first unverified attempt and stops further triggers.
-
-## Installation
-
-### Antigravity plugin (recommended)
-
-Because the sidecar uses only Python's standard library, installing it as an Antigravity plugin requires no virtualenv or package installation.
-
-```bash
-# Validate the plugin directly against GitHub
+# Optional: validate directly against GitHub first
 agy plugin validate --strict https://github.com/cuevasclemente/agy-auto-compact
 
 # Clone and install locally
@@ -76,11 +35,66 @@ git clone https://github.com/cuevasclemente/agy-auto-compact.git
 agy plugin install ./agy-auto-compact
 ```
 
-The plugin bundles both the background sidecar (`sidecars/auto-compact/sidecar.json`) and a companion skill (`skills/auto-compact/SKILL.md`) for checking stats, running dry-runs, and resetting the circuit breaker from inside Antigravity.
+That registers both the background sidecar (`sidecars/auto-compact/sidecar.json`) and a companion skill (`skills/auto-compact/SKILL.md`) for inspecting stats, running dry-runs, or resetting the circuit breaker from inside Antigravity.
 
-### Standalone sidecar
+### See your own prompt-cache cliff
 
-If you prefer to manage the sidecar outside the plugin system, create `~/.gemini/config/sidecars/auto-compact/sidecar.json`:
+Prompt-cache TTLs vary by model family and load. Before tweaking thresholds, scan your local transcripts to see where your own cache hit rate drops off:
+
+```bash
+python3 bin/agy-auto-compact stats
+```
+
+`stats` reads only timestamps, step types, model names, and token counts from `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl` (it never prints or retains message text) and prints your observed hit rate (`cache_read_tokens / (input_tokens + cache_read_tokens)`) by inter-call gap:
+
+```text
+bucket          n   median     mean  warm>=50%   cold<10%
+<1m          7708    0.972    0.925      97.9%       0.9%
+5-10m         150    0.955    0.639      66.7%      33.3%
+20-30m         25    0.956    0.585      60.0%      40.0%
+30-45m         27    0.000    0.281      29.6%      70.4%
+60-90m         19    0.000    0.099      10.5%      89.5%
+4-8h           12    0.000    0.000       0.0%     100.0%
+```
+
+In practice, different models also cool down at different speeds (for example, `gemini-4-hydrogen-*` tends to evict much sooner than `gemini-4-neon-*` or `gemini-4-carbon-*`). You can pair a baseline `AUTO_COMPACT_IDLE_MINUTES` with per-model overrides using longest-prefix matching:
+
+```text
+AUTO_COMPACT_IDLE_MINUTES="25"
+AUTO_COMPACT_MODEL_IDLE_MINUTES="gemini-4-hydrogen:10,gemini-4-neon:15"
+```
+
+---
+
+## How it stays out of your way
+
+A background daemon that injects messages into live sessions needs strict guardrails:
+
+- **Never blasts old cold threads:** Only conversations idle between `AUTO_COMPACT_IDLE_MINUTES` (default `25m`) and `AUTO_COMPACT_MAX_AGE_HOURS` (default `2h`) qualify. Once a session's cache has already expired, compacting it ahead of time spends fresh uncached tokens on a thread you might never reopen.
+- **Ignores small chats:** Skips anything under `AUTO_COMPACT_MIN_TOKENS` (`40,000` active context tokens).
+- **Skips scheduled sidecars automatically:** Subagents, archived threads, and automation-tagged conversations (`scheduled`, `automation`, `sidecar`, `cron`, `routine`, `no-auto-compact`) are excluded. Because Antigravity does not tag scheduled sidecar conversations in `ListConversations`, the daemon also reads your installed sidecar manifests (`~/.gemini/config/sidecars/*/sidecar.json` and plugin sidecars) and skips any conversation whose opening prompt matches a scheduled job. Add extra prompt substrings with `AUTO_COMPACT_SKIP_MARKERS` or `AUTO_COMPACT_SKIP_MARKERS_FILE`.
+- **Compacts once per idle pause and keeps the active model:** Skips any thread that already has a `CHECKPOINT` at or after the latest `USER_INPUT` step, and sends `/compact` without overriding the model so it hits the warm cache on the session's active model.
+- **Verifies every compaction with a fail-closed circuit breaker:** After triggering `/compact`, the daemon waits up to 180s for `RUN_STATE_IDLE`, re-scans `transcript.jsonl` to confirm a new `CHECKPOINT` step appeared, and logs token/cache telemetry to `cache_stats.jsonl`. If no compaction step appears and active context fails to drop, it sets `circuit_breaker_tripped: true` in `state.json` and stops all further triggers until you inspect and run `reset-breaker`.
+
+---
+
+## Under the hood (and compatibility note)
+
+Antigravity's `agentapi send-message --as-user "<id>" "/compact ..."` currently treats `/compact` as plain user text instead of running the system slash command. To produce a real `CHECKPOINT` compaction, `agy-auto-compact` calls the local language server's internal Connect/HTTP JSON endpoint:
+
+```text
+POST http://$ANTIGRAVITY_LS_ADDRESS/exa.language_server_pb.LanguageServerService/SendUserCascadeMessage
+```
+
+with a structured `SlashCommandScopeItem` (`{"name": "compact", "type": "SLASH_COMMAND_TYPE_SYSTEM"}`), authenticated strictly with the `$ANTIGRAVITY_CSRF_TOKEN` injected into the sidecar's environment.
+
+Everything stays local to the Antigravity sidecar runtime (no OAuth token extraction and no external proxying). Because `exa.language_server_pb` is an internal RPC, a future Antigravity update could change its payload shape; if that happens, the circuit breaker trips on the first unverified run so no other conversations are touched.
+
+---
+
+## Standalone sidecar setup
+
+If you prefer a standalone sidecar instead of installing the plugin, create `~/.gemini/config/sidecars/auto-compact/sidecar.json`:
 
 ```json
 {
@@ -97,19 +111,19 @@ If you prefer to manage the sidecar outside the plugin system, create `~/.gemini
 }
 ```
 
-## CLI commands
+## CLI reference
 
 ```bash
-# Measure local cache-decay curves and inspect compaction telemetry + breaker state
+# Empirical cache-decay report, compaction telemetry, and circuit-breaker status
 python3 bin/agy-auto-compact stats
 
-# Run one dry-run evaluation pass (requires ANTIGRAVITY_LS_ADDRESS and ANTIGRAVITY_CSRF_TOKEN)
+# Single dry-run pass (requires ANTIGRAVITY_LS_ADDRESS and ANTIGRAVITY_CSRF_TOKEN)
 python3 bin/agy-auto-compact once --dry-run
 
-# Test live compaction on a single canary conversation
+# Live canary test on a single conversation ID
 python3 bin/agy-auto-compact once --only-conversation-id <conversation-id>
 
-# Clear a tripped circuit breaker after inspecting the cause
+# Reset a tripped circuit breaker after inspecting the cause
 python3 bin/agy-auto-compact reset-breaker
 ```
 
@@ -129,7 +143,7 @@ python3 bin/agy-auto-compact reset-breaker
 | `AUTO_COMPACT_SKIP_MARKERS_FILE` | *(unset)* | Optional newline-delimited file of extra prompt substrings to skip |
 | `AUTO_COMPACT_STATE_DIR` | `~/.local/state/agy-auto-compact` | Directory for `state.json` and `cache_stats.jsonl` |
 
-## Development and tests
+## Development
 
 ```bash
 uv venv && uv pip install -e ".[dev]"
