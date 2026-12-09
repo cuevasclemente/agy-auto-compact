@@ -1,6 +1,6 @@
 # agy-auto-compact
 
-Automatically compact idle Antigravity conversations while their prompt cache is still warm. When you come back to a thread hours or days later, active context is already trimmed down to ~25k tokens with a short "where we left off" summary waiting at the bottom.
+Automatically compact idle Antigravity conversations while their prompt cache is still warm. When you come back to a thread later, active context is already trimmed down to ~25k tokens with a short "where we left off" summary waiting at the bottom.
 
 - **Zero dependencies:** pure Python 3.12+ standard library (no virtualenv or `pip install`).
 - **Installs as an Antigravity plugin:** bundles both the background sidecar and a companion skill.
@@ -9,7 +9,21 @@ Automatically compact idle Antigravity conversations while their prompt cache is
 
 ---
 
-## Why build this?
+## How it works
+
+`agy-auto-compact` runs as a local Antigravity sidecar, polling every 60 seconds for top-level, non-archived conversations that are currently idle and checking their `transcript.jsonl` metadata. When a session qualifies, it triggers Antigravity's `/compact` command without overriding the model (so compaction stays on the session's active model and hits the warm cache) and asks for a 5–8 bullet handoff summary covering the current goal, completed work and key paths, open decisions or blockers, and the next step.
+
+Every poll cycle enforces the following bounds:
+
+- **Warm-window age cap:** Only conversations idle between `AUTO_COMPACT_IDLE_MINUTES` (default `25m`) and `AUTO_COMPACT_MAX_AGE_HOURS` (default `2h`) qualify. Once a session's cache has already expired, compacting it ahead of time spends fresh uncached tokens on a thread you might never reopen.
+- **Minimum context threshold:** Skips anything under `AUTO_COMPACT_MIN_TOKENS` (`40,000` active context tokens).
+- **Automatic scheduled-sidecar exclusion:** Skips subagents, archived threads, and automation-tagged conversations (`scheduled`, `automation`, `sidecar`, `cron`, `routine`, `no-auto-compact`). Because Antigravity does not tag scheduled sidecar conversations in `ListConversations`, the daemon also reads your installed sidecar manifests (`~/.gemini/config/sidecars/*/sidecar.json` and plugin sidecars) and skips any conversation whose opening prompt matches a scheduled job. Add extra prompt substrings with `AUTO_COMPACT_SKIP_MARKERS` or `AUTO_COMPACT_SKIP_MARKERS_FILE`.
+- **Once per idle pause:** Skips any thread that already has a `CHECKPOINT` step at or after the latest `USER_INPUT` step.
+- **Post-trigger verification and circuit breaker:** Waits up to 180s for `RUN_STATE_IDLE`, re-scans `transcript.jsonl` to confirm a new `CHECKPOINT` step appeared, and logs token and cache telemetry to `cache_stats.jsonl`. If no compaction step appears and active context fails to drop, it writes `circuit_breaker_tripped: true` to `state.json` and halts all further triggers until you inspect and run `reset-breaker`.
+
+---
+
+## Why auto-compact?
 
 An active Antigravity session easily grows to 150k–350k tokens once file reads and tool outputs pile up. While you are actively messaging, the model provider keeps a temporary prompt cache (KV cache) warm so follow-up turns read almost all of that prefix at a steep discount.
 
@@ -18,7 +32,9 @@ Step away for a meeting, switch tabs, or close your laptop, and that cache typic
 - paying full uncached prefill on the entire 150k–350k token history on your first turn back, and
 - scrolling through old tool calls to remember what finished and what was still open.
 
-Antigravity's built-in `/compact` solves both when you run it before the cache expires: compaction reads the history warm, brings active context down to roughly 20k–30k tokens, and leaves a crisp handoff summary. Most people never remember to run `/compact` before leaving a tab idle. Other agent harnesses have adopted similar idle-compaction patterns to keep long-running threads cheap to resume, and `agy-auto-compact` brings that workflow to Antigravity as a lightweight local sidecar.
+Antigravity's built-in `/compact` solves both when you run it before the cache expires: compaction reads the history warm, brings active context down to roughly 20k–30k tokens, and leaves a crisp handoff summary. Most people never remember to run `/compact` before leaving a tab idle.
+
+Other agent harnesses have adopted similar idle-compaction patterns to keep long-running threads cheap to resume, and `agy-auto-compact` brings that workflow to Antigravity as a lightweight local sidecar.
 
 ---
 
@@ -63,18 +79,6 @@ In practice, different models also cool down at different speeds (for example, `
 AUTO_COMPACT_IDLE_MINUTES="25"
 AUTO_COMPACT_MODEL_IDLE_MINUTES="gemini-4-hydrogen:10,gemini-4-neon:15"
 ```
-
----
-
-## How it stays out of your way
-
-A background daemon that injects messages into live sessions needs strict guardrails:
-
-- **Never blasts old cold threads:** Only conversations idle between `AUTO_COMPACT_IDLE_MINUTES` (default `25m`) and `AUTO_COMPACT_MAX_AGE_HOURS` (default `2h`) qualify. Once a session's cache has already expired, compacting it ahead of time spends fresh uncached tokens on a thread you might never reopen.
-- **Ignores small chats:** Skips anything under `AUTO_COMPACT_MIN_TOKENS` (`40,000` active context tokens).
-- **Skips scheduled sidecars automatically:** Subagents, archived threads, and automation-tagged conversations (`scheduled`, `automation`, `sidecar`, `cron`, `routine`, `no-auto-compact`) are excluded. Because Antigravity does not tag scheduled sidecar conversations in `ListConversations`, the daemon also reads your installed sidecar manifests (`~/.gemini/config/sidecars/*/sidecar.json` and plugin sidecars) and skips any conversation whose opening prompt matches a scheduled job. Add extra prompt substrings with `AUTO_COMPACT_SKIP_MARKERS` or `AUTO_COMPACT_SKIP_MARKERS_FILE`.
-- **Compacts once per idle pause and keeps the active model:** Skips any thread that already has a `CHECKPOINT` at or after the latest `USER_INPUT` step, and sends `/compact` without overriding the model so it hits the warm cache on the session's active model.
-- **Verifies every compaction with a fail-closed circuit breaker:** After triggering `/compact`, the daemon waits up to 180s for `RUN_STATE_IDLE`, re-scans `transcript.jsonl` to confirm a new `CHECKPOINT` step appeared, and logs token/cache telemetry to `cache_stats.jsonl`. If no compaction step appears and active context fails to drop, it sets `circuit_breaker_tripped: true` in `state.json` and stops all further triggers until you inspect and run `reset-breaker`.
 
 ---
 
