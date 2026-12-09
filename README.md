@@ -18,7 +18,7 @@ Step away for a meeting, switch tabs, or close your laptop, and that cache typic
 - paying full uncached prefill on the entire 150k–350k token history on your first turn back, and
 - scrolling through old tool calls to remember what finished and what was still open.
 
-Antigravity's built-in `/compact` solves both when you run it before the cache expires: compaction reads the history warm, brings active context down to roughly 20k–30k tokens, and leaves a crisp handoff summary. Most people never remember to run `/compact` before leaving a tab idle, so `agy-auto-compact` watches for idle threads and runs it right before the cache goes cold.
+Antigravity's built-in `/compact` solves both when you run it before the cache expires: compaction reads the history warm, brings active context down to roughly 20k–30k tokens, and leaves a crisp handoff summary. Most people never remember to run `/compact` before leaving a tab idle. Other agent harnesses have adopted similar idle-compaction patterns to keep long-running threads cheap to resume, and `agy-auto-compact` brings that workflow to Antigravity as a lightweight local sidecar.
 
 ---
 
